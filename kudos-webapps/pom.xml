@@ -22,7 +22,7 @@
   <parent>
     <groupId>io.meeds.kudos</groupId>
     <artifactId>kudos</artifactId>
-    <version>8.0.x-SNAPSHOT</version>
+    <version>8.0.x-ai-contribution-SNAPSHOT</version>
   </parent>
   <artifactId>kudos-webapps</artifactId>
   <packaging>war</packaging>
