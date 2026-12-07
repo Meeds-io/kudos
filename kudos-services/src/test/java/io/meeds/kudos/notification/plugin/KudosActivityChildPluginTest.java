@@ -21,16 +21,25 @@ package io.meeds.kudos.notification.plugin;
 import static io.meeds.kudos.service.utils.Utils.KUDOS_ACTIVITY_COMMENT_TYPE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import org.exoplatform.commons.api.notification.NotificationContext;
 import org.exoplatform.commons.api.notification.model.NotificationInfo;
+import org.exoplatform.commons.api.notification.plugin.NotificationPluginUtils;
+import org.exoplatform.commons.api.notification.service.template.TemplateContext;
+import org.exoplatform.commons.notification.template.TemplateUtils;
 import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.social.notification.plugin.SocialNotificationUtils;
 
@@ -44,6 +53,21 @@ public class KudosActivityChildPluginTest extends BaseKudosTest {
   private static final long   KUDOS_BY_ACTIVITY_ID = 5l;
 
   private static final String KUDOS_MESSAGE        = "KUDOS_MESSAGE";
+
+  /**
+   * The key the content transformer of social reads the recipient from. It is
+   * spelled out here on purpose: the test pins the contract between the two
+   * modules, not this module's own constant.
+   */
+  private static final String RECIPIENT_KEY        = "RECIPIENT";
+
+  private static final String RECIPIENT            = "recipient";
+
+  private static final String SENDER               = "sender-user";
+
+  private static final String LANGUAGE             = "fr";
+
+  private static final String RENDERED_CONTENT     = "rendered-content";
 
   @MockitoBean
   private KudosService        kudosService;
@@ -84,6 +108,45 @@ public class KudosActivityChildPluginTest extends BaseKudosTest {
     when(notification.getValueOwnerParameter(SocialNotificationUtils.ACTIVITY_ID.getKey())).thenReturn(String.valueOf(KUDOS_BY_ACTIVITY_ID));
 
     assertTrue(Strings.CS.contains(kudosActivityChildPlugin.makeContent(ctx), KUDOS_MESSAGE));
+  }
+
+  /**
+   * The child plugin renders the kudos message in a context of its own, which
+   * the parent's context does not reach: it names the receiver of the
+   * notification (never its sender), and still carries the plugin, the
+   * receiver's language and the message.
+   */
+  @Test
+  public void testTemplateContextNamesTheRecipient() {
+    KudosActivityChildPlugin kudosActivityChildPlugin = new KudosActivityChildPlugin(initParams);
+    kudosActivityChildPlugin.kudosService = kudosService;
+    when(kudosService.getKudosByActivityId(KUDOS_BY_ACTIVITY_ID)).thenReturn(kudos);
+    when(kudos.getMessage()).thenReturn(KUDOS_MESSAGE);
+    NotificationInfo recipientNotification = NotificationInfo.instance().key(KUDOS_ACTIVITY_COMMENT_TYPE).setId("1");
+    recipientNotification.setFrom(SENDER);
+    recipientNotification.setTo(RECIPIENT);
+    recipientNotification.with(SocialNotificationUtils.ACTIVITY_ID.getKey(), String.valueOf(KUDOS_BY_ACTIVITY_ID));
+    when(ctx.getNotificationInfo()).thenReturn(recipientNotification);
+    AtomicReference<TemplateContext> renderedContext = new AtomicReference<>();
+
+    String content;
+    try (MockedStatic<NotificationPluginUtils> notificationPluginUtils = mockStatic(NotificationPluginUtils.class);
+         MockedStatic<TemplateUtils> templateUtils = mockStatic(TemplateUtils.class)) {
+      notificationPluginUtils.when(() -> NotificationPluginUtils.getLanguage(RECIPIENT)).thenReturn(LANGUAGE);
+      templateUtils.when(() -> TemplateUtils.processGroovy(any(TemplateContext.class))).thenAnswer(invocation -> {
+        renderedContext.set(invocation.getArgument(0));
+        return RENDERED_CONTENT;
+      });
+      content = kudosActivityChildPlugin.makeContent(ctx);
+    }
+
+    assertEquals(RENDERED_CONTENT, content);
+    TemplateContext templateContext = renderedContext.get();
+    assertNotNull(templateContext, "The kudos message was not rendered");
+    assertEquals(RECIPIENT, templateContext.get(RECIPIENT_KEY), "The template context must name the receiver of the notification");
+    assertEquals(KUDOS_ACTIVITY_COMMENT_TYPE, templateContext.getPluginId());
+    assertEquals(LANGUAGE, templateContext.getLanguage());
+    assertEquals(KUDOS_MESSAGE, templateContext.get("MESSAGE"));
   }
 
 }

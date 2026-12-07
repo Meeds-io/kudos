@@ -51,6 +51,18 @@ public class KudosTemplateBuilder extends AbstractTemplateBuilder {
 
   private static final String ACTIVITY_PARAM = "ACTIVITY";
 
+  /**
+   * The key of the {@link TemplateContext} entry naming the user a rendered
+   * notification is addressed to. The content links of the rich text a template
+   * renders show the title of their target only for that user, and a restricted
+   * label when the context names none. It holds the value of
+   * {@code MailTemplateContentTransformerService.RECIPIENT_KEY}
+   * (social-component-notification), which the transformer reads; it is a
+   * literal so that this module compiles against a social release that does
+   * not declare that constant.
+   */
+  private static final String RECIPIENT_KEY  = "RECIPIENT";
+
   private TemplateProvider templateProvider;
 
   private boolean          pushNotification;
@@ -79,6 +91,7 @@ public class KudosTemplateBuilder extends AbstractTemplateBuilder {
     String language = getLanguage(notification);
     TemplateContext templateContext =
                                     TemplateContext.newChannelInstance(this.templateProvider.getChannelKey(), pluginId, language);
+    templateContext.put(RECIPIENT_KEY, notification.getTo());
 
     SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
