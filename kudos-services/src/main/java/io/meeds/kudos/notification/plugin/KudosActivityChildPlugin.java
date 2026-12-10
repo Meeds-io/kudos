@@ -37,6 +37,18 @@ import io.meeds.kudos.service.utils.Utils;
 
 public class KudosActivityChildPlugin extends AbstractNotificationChildPlugin {
 
+  /**
+   * The key of the {@link TemplateContext} entry naming the user a rendered
+   * notification is addressed to. The content links of the rich text a template
+   * renders show the title of their target only for that user, and a restricted
+   * label when the context names none. It holds the value of
+   * {@code MailTemplateContentTransformerService.RECIPIENT_KEY}
+   * (social-component-notification), which the transformer reads; it is a
+   * literal so that this module compiles against a social release that does
+   * not declare that constant.
+   */
+  private static final String RECIPIENT_KEY = "RECIPIENT";
+
   protected KudosService kudosService;
 
   public KudosActivityChildPlugin(InitParams initParams) {
@@ -61,6 +73,7 @@ public class KudosActivityChildPlugin extends AbstractNotificationChildPlugin {
                                 LocaleUtils.toLocale(language));
     String message = kudos.getMessage();
     TemplateContext templateContext = new TemplateContext(getId(), language);
+    templateContext.put(RECIPIENT_KEY, notification.getTo());
     templateContext.put("MESSAGE", message);
     return TemplateUtils.processGroovy(templateContext);
   }
