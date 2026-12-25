@@ -39,9 +39,9 @@
     <script type="text/javascript">
       require(['PORTLET/kudos/KudosOverview'], app => app.init(
         '<%=portletStorageId%>',
-        '<%=kudosPeriod%>',
+        <%=Utils.toScriptString(kudosPeriod)%>,
         <%=canEdit%>,
-        '<%=pageRef%>'
+        <%=Utils.toScriptString(pageRef)%>
       ));
     </script>
   </div>
