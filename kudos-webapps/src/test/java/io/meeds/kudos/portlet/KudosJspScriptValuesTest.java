@@ -44,9 +44,6 @@ class KudosJspScriptValuesTest {
   // printed as they are where the page declares them as a boolean or a number
   private static final Set<String> TYPED_VALUES  = Set.of("canEdit");
 
-  // printed as they are: the ids the platform writes
-  private static final Set<String> SERVER_VALUES = Set.of("portletStorageId");
-
   private static final Pattern     SCRIPT        = Pattern.compile("<script[^>]*>(.*?)</script>", Pattern.DOTALL);
 
   private static final Pattern     EXPRESSION    = Pattern.compile("<%=(.*?)%>", Pattern.DOTALL);
@@ -61,7 +58,7 @@ class KudosJspScriptValuesTest {
   void everyScriptValueIsEncodedOrTyped(Path jsp) throws IOException {
     String content = read(jsp);
     for (String value : scriptValues(content)) {
-      assertTrue(isTyped(content, value) || SERVER_VALUES.contains(value) || ENCODED_VALUE.matcher(value).matches(),
+      assertTrue(isTyped(content, value) || ENCODED_VALUE.matcher(value).matches(),
                  jsp + " prints a script value that is neither encoded nor typed: " + value);
       // a simple name is the shared class only where the JSP imports it
       assertTrue(!value.startsWith("Utils.") || content.contains("import=\"org.exoplatform.social.webui.Utils\""),
