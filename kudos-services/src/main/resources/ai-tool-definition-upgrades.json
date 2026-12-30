@@ -1,0 +1,12 @@
+{
+  "tools": [
+    {
+      "name": "send_kudos",
+      "replaced_definitions": [
+        "ba451c56daca76a567733cde090e7b278dda3122c5581c0d9a9cd0590282c9d8",
+        "acded9492ca1e7dc0f058ecde566fce99aaed7a44ddd2b78b2fa6ad13c8bc4b3",
+        "ec2a3848cc09481af9e6a983f0ad4aaa7472e4bb2c6eb1e43bc3bac18fa5711d"
+      ]
+    }
+  ]
+}
