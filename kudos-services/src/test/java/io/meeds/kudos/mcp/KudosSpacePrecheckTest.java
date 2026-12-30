@@ -281,7 +281,7 @@ class KudosSpacePrecheckTest {
     IllegalStateException e = assertThrows(IllegalStateException.class, () -> check("user", "receiver1", "500"));
 
     assertEquals("The space of the kudos could not be checked", e.getMessage());
-    assertSame(failure, e.getCause());
+    assertSame(failure, e.getCause().getCause());
   }
 
   /** Mutant: a failure to list the user's spaces read as « no such space ». */

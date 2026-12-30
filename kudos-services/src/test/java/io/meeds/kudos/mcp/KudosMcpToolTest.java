@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -316,6 +317,29 @@ class KudosMcpToolTest {
     assertEquals("500", kudos.getReceiverId());
     assertEquals(SPACE_PRETTY, kudos.getSpacePrettyName());
     assertEquals(SPACE_IDENTITY_ID, kudos.getEntityId());
+  }
+
+  /**
+   * Once the call is approved, a failure to read the space keeps its text out of
+   * the answer too. Mutant: the failure thrown as it is.
+   */
+  @Test
+  void sendKudosHidesTheTextOfAFailureToReadTheSpace() throws Exception {
+    IllegalArgumentException failure = new IllegalArgumentException("SELECT * FROM SOC_SPACES");
+    when(spaceService.getSpaceById("500")).thenThrow(failure);
+    when(identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, RECEIVER))
+        .thenReturn(socialIdentity(USER_IDENTITY_ID, RECEIVER, true));
+
+    for (String type : List.of("user", "space")) {
+      IllegalStateException e = assertThrows(IllegalStateException.class,
+                                             () -> kudosMcpTool.sendKudos(type,
+                                                                          "user".equals(type) ? RECEIVER : "500",
+                                                                          "Great work!",
+                                                                          "user".equals(type) ? "500" : null));
+      assertEquals("The space of the kudos could not be read", e.getMessage());
+      assertSame(failure, e.getCause());
+    }
+    verify(kudosService, never()).createKudos(any(), any());
   }
 
   private void spaceWithId() {

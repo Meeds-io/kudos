@@ -36,9 +36,11 @@ import org.exoplatform.social.core.space.spi.SpaceService;
  * name, never its pretty name (EXO-98674).
  * <p>
  * A displayed name is looked up among the spaces the sender is a member of,
- * ignoring case and repeated whitespace. Nothing is guessed: several spaces
- * are refused with their ids, and a space the sender may not even list is
- * refused in the same words as one that doesn't exist.
+ * ignoring case and repeated whitespace. A number is read as an id first, as the
+ * tools give ids: a space that is only displayed with that number is then not
+ * looked up. Several spaces of one name are refused with their ids, and a space
+ * the sender may not even list is refused in the same words as one that doesn't
+ * exist.
  */
 class KudosSpaceResolver {
 
@@ -89,10 +91,30 @@ class KudosSpaceResolver {
    * @throws KudosSpaceRefusedException when no space the sender may list is
    *           named so, when several are, or when a kudos can't tell the space
    *           from another one
-   * @throws IllegalStateException with a fixed text when the sender's spaces
-   *           can't be read
+   * @throws IllegalStateException with a fixed text when the spaces can't be
+   *           read: the text of the failure never reaches the assistant
    */
   Space resolve(String value, String username) {
+    try {
+      return find(value, username);
+    } catch (KudosSpaceRefusedException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new IllegalStateException(MSG_NOT_READ, e);
+    }
+  }
+
+  /**
+   * Finds the space as {@link #resolve(String, String)} does, its failures as
+   * they are.
+   *
+   * @param value the space's id, pretty name, group id or displayed name
+   * @param username who sends the kudos
+   * @return the space, never null
+   * @throws Exception a {@link KudosSpaceRefusedException} when the space is
+   *           refused, any other when the spaces can't be read
+   */
+  private Space find(String value, String username) throws Exception {
     String wanted = StringUtils.trimToEmpty(value);
     List<Space> found = new ArrayList<>();
     if (!wanted.isEmpty()) {
@@ -159,22 +181,19 @@ class KudosSpaceResolver {
    * @param name a displayed name
    * @param username who sends the kudos
    * @return the sender's spaces displayed with that name
+   * @throws Exception when the spaces can't be read
    */
-  private List<Space> findByDisplayName(String name, String username) {
+  private List<Space> findByDisplayName(String name, String username) throws Exception {
     String wanted = normalize(name);
     List<Space> found = new ArrayList<>();
-    try {
-      ListAccess<Space> spaces = spaceService.getMemberSpaces(username);
-      int size = spaces == null ? 0 : spaces.getSize();
-      if (size > 0) {
-        for (Space space : spaces.load(0, size)) {
-          if (space != null && wanted.equals(normalize(space.getDisplayName()))) {
-            found.add(space);
-          }
+    ListAccess<Space> spaces = spaceService.getMemberSpaces(username);
+    int size = spaces == null ? 0 : spaces.getSize();
+    if (size > 0) {
+      for (Space space : spaces.load(0, size)) {
+        if (space != null && wanted.equals(normalize(space.getDisplayName()))) {
+          found.add(space);
         }
       }
-    } catch (Exception e) {
-      throw new IllegalStateException(MSG_NOT_READ, e);
     }
     return found;
   }
