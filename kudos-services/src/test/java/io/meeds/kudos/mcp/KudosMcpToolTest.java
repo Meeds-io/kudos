@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -46,6 +47,7 @@ import org.mockito.Mockito;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.utils.CommonsUtils;
+import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
@@ -255,6 +257,31 @@ class KudosMcpToolTest {
     assertEquals(SPACE_PRETTY, sent.getSpacePrettyName());
     assertEquals("user", sent.getReceiverType());
     assertEquals(RECEIVER, sent.getReceiverId());
+  }
+
+  /**
+   * The assistant only reads the displayed name of a space, and its id: no tool
+   * tells it the pretty name. Mutant: the displayed name not looked up.
+   */
+  @Test
+  @SuppressWarnings("unchecked")
+  void sendKudosToUserInSpaceNamedAsDisplayed() throws Exception {
+    when(identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, RECEIVER))
+        .thenReturn(socialIdentity(USER_IDENTITY_ID, RECEIVER, true));
+    Space space = new Space();
+    space.setId("500");
+    space.setPrettyName("team_engineering");
+    space.setDisplayName("Team Engineering");
+    ListAccess<Space> mySpaces = mock(ListAccess.class);
+    when(mySpaces.getSize()).thenReturn(1);
+    when(mySpaces.load(anyInt(), anyInt())).thenReturn(new Space[] { space });
+    when(spaceService.getMemberSpaces(USERNAME)).thenReturn(mySpaces);
+    when(spaceService.getMemberSpacesByFilter(eq(USERNAME), any())).thenReturn(mySpaces);
+    when(kudosService.createKudos(any(Kudos.class), eq(USERNAME))).thenReturn(sentKudos(RECEIVER, "user"));
+
+    kudosMcpTool.sendKudos("user", RECEIVER, "Great work!", "Team Engineering");
+
+    assertEquals("team_engineering", createdKudos().getSpacePrettyName());
   }
 
   @Test
