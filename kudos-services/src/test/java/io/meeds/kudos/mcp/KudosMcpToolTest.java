@@ -22,9 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -46,6 +48,7 @@ import org.mockito.Mockito;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.utils.CommonsUtils;
+import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
@@ -107,6 +110,7 @@ class KudosMcpToolTest {
   void setUp() {
     kudosService = mock(KudosService.class);
     spaceService = mock(SpaceService.class);
+    when(spaceService.canListSpace(any(), any())).thenReturn(true);
     identityManager = mock(IdentityManager.class);
     activityManager = mock(ActivityManager.class);
     currentIdentity = new Identity(USERNAME);
@@ -255,6 +259,94 @@ class KudosMcpToolTest {
     assertEquals(SPACE_PRETTY, sent.getSpacePrettyName());
     assertEquals("user", sent.getReceiverType());
     assertEquals(RECEIVER, sent.getReceiverId());
+  }
+
+  /**
+   * The tools that find a space give its displayed name and its id, never its
+   * pretty name. Mutant: the displayed name not looked up.
+   */
+  @Test
+  @SuppressWarnings("unchecked")
+  void sendKudosToUserInSpaceNamedAsDisplayed() throws Exception {
+    when(identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, RECEIVER))
+        .thenReturn(socialIdentity(USER_IDENTITY_ID, RECEIVER, true));
+    Space space = new Space();
+    space.setId("500");
+    space.setPrettyName("team_engineering");
+    space.setDisplayName("Team Engineering");
+    ListAccess<Space> mySpaces = mock(ListAccess.class);
+    when(mySpaces.getSize()).thenReturn(1);
+    when(mySpaces.load(anyInt(), anyInt())).thenReturn(new Space[] { space });
+    when(spaceService.getMemberSpaces(USERNAME)).thenReturn(mySpaces);
+    when(kudosService.createKudos(any(Kudos.class), eq(USERNAME))).thenReturn(sentKudos(RECEIVER, "user"));
+
+    kudosMcpTool.sendKudos("user", RECEIVER, "Great work!", "Team Engineering");
+
+    assertEquals("team_engineering", createdKudos().getSpacePrettyName());
+  }
+
+  /**
+   * The id is what the tool asks for: the kudos carries the pretty name the
+   * service reads. Mutant: the given value sent as the pretty name.
+   */
+  @Test
+  void sendKudosToUserInSpaceGivenById() throws Exception {
+    when(identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, RECEIVER))
+        .thenReturn(socialIdentity(USER_IDENTITY_ID, RECEIVER, true));
+    spaceWithId();
+    when(kudosService.createKudos(any(Kudos.class), eq(USERNAME))).thenReturn(sentKudos(RECEIVER, "user"));
+
+    kudosMcpTool.sendKudos("user", RECEIVER, "Great work!", "500");
+
+    Kudos kudos = createdKudos();
+    assertEquals(SPACE_PRETTY, kudos.getSpacePrettyName());
+    assertEquals(RECEIVER, kudos.getReceiverId());
+  }
+
+  /** The same, for a kudos given to the space. */
+  @Test
+  void sendKudosToSpaceGivenById() throws Exception {
+    spaceWithId();
+    when(identityManager.getOrCreateIdentity(SpaceIdentityProvider.NAME, SPACE_PRETTY))
+        .thenReturn(socialIdentity(SPACE_IDENTITY_ID, SPACE_PRETTY, true));
+    when(kudosService.createKudos(any(Kudos.class), eq(USERNAME))).thenReturn(sentKudos(SPACE_PRETTY, "space"));
+
+    kudosMcpTool.sendKudos("space", "500", "Great work!", null);
+
+    Kudos kudos = createdKudos();
+    assertEquals("500", kudos.getReceiverId());
+    assertEquals(SPACE_PRETTY, kudos.getSpacePrettyName());
+    assertEquals(SPACE_IDENTITY_ID, kudos.getEntityId());
+  }
+
+  /**
+   * Once the call is approved, a failure to read the space keeps its text out of
+   * the answer too. Mutant: the failure thrown as it is.
+   */
+  @Test
+  void sendKudosHidesTheTextOfAFailureToReadTheSpace() throws Exception {
+    IllegalArgumentException failure = new IllegalArgumentException("SELECT * FROM SOC_SPACES");
+    when(spaceService.getSpaceById("500")).thenThrow(failure);
+    when(identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, RECEIVER))
+        .thenReturn(socialIdentity(USER_IDENTITY_ID, RECEIVER, true));
+
+    for (String type : List.of("user", "space")) {
+      IllegalStateException e = assertThrows(IllegalStateException.class,
+                                             () -> kudosMcpTool.sendKudos(type,
+                                                                          "user".equals(type) ? RECEIVER : "500",
+                                                                          "Great work!",
+                                                                          "user".equals(type) ? "500" : null));
+      assertEquals("The space of the kudos could not be read", e.getMessage());
+      assertSame(failure, e.getCause());
+    }
+    verify(kudosService, never()).createKudos(any(), any());
+  }
+
+  private void spaceWithId() {
+    Space space = new Space();
+    space.setId("500");
+    space.setPrettyName(SPACE_PRETTY);
+    when(spaceService.getSpaceById("500")).thenReturn(space);
   }
 
   @Test

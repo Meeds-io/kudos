@@ -3,7 +3,7 @@
     {
       "name": "send_kudos",
       "title": "Send a kudos",
-      "description": "Send a kudos (a short public appreciation message) from the account running this tool (in a thread, the digital worker) to a person or a space. Before calling this, check that account still has kudos left by calling get_my_kudos_allowance. Resolve the receiver first: for a person use get_user_by_username to get the exact username, for a space use get_my_spaces to get its pretty name. When the user asks for the kudos to be given to a person *in a space* (for example \"send a kudos to John in the Engineering space\"), keep receiver_type 'user' and pass that space in space_pretty_name, so the kudos is published in the space stream instead of the receiver's personal stream. It is refused when the receiver is the account running the tool, and publishing in a space requires that account to be a member who can post (a redactor) in that space.",
+      "description": "Send a kudos (a short public appreciation message) from the account running this tool (in a thread, the digital worker) to a person or a space. Before calling this, check that account still has kudos left by calling get_my_kudos_allowance. Resolve the receiver first: for a person use get_user_by_username to get the exact username, for a space use search_spaces, or get_my_spaces, to get its space_id. If several spaces could be the one the user means, ask them which one before calling this. When the user asks for the kudos to be given to a person *in a space* (for example \"send a kudos to John in the Engineering space\"), keep receiver_type 'user' and pass that space's space_id in space_pretty_name, so the kudos is published in the space stream instead of the receiver's personal stream. It is refused when the receiver is the account running the tool, and publishing in a space requires that account to be a member who can post (a redactor) in that space.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -17,7 +17,7 @@
           },
           "receiver_id": {
             "type": "string",
-            "description": "The receiver identifier (required): for receiver_type 'user' this is the username (resolve with get_user_by_username); for receiver_type 'space' this is the space pretty name (resolve with get_my_spaces)."
+            "description": "The receiver identifier (required): for receiver_type 'user' this is the username (resolve with get_user_by_username); for receiver_type 'space' this is the space's space_id (resolve with search_spaces or get_my_spaces)."
           },
           "message": {
             "type": "string",
@@ -25,7 +25,7 @@
           },
           "space_pretty_name": {
             "type": "string",
-            "description": "Pretty name of the space the kudos must be published in (optional, resolve it with get_my_spaces). Use it when the kudos is given to a person but must appear in a space stream; leave it empty to publish the kudos in the receiver's personal stream. When receiver_type is 'space' it is redundant and must either be omitted or be the receiving space itself."
+            "description": "The space_id of the space the kudos must be published in (optional, resolve it with search_spaces or get_my_spaces; its pretty name works too). Use it when the kudos is given to a person but must appear in a space stream; leave it empty to publish the kudos in the receiver's personal stream. When receiver_type is 'space' it is redundant and must either be omitted or be the receiving space itself."
           }
         },
         "required": [

@@ -65,7 +65,13 @@ public class KudosMcpTool implements McpToolPlugin {
 
   private static final String  USER_RECEIVER_TYPE  = "user";
 
-  private static final String  SPACE_RECEIVER_TYPE = "space";
+  /** The receiver type of a kudos given to a space. */
+  static final String          SPACE_RECEIVER_TYPE = "space";
+
+  /** The refusal of a kudos for a space, published in another one. */
+  static final String          MSG_OTHER_SPACE     =
+                                               "space_pretty_name must be the receiving space itself when receiver_type is"
+                                                   + " 'space'. A kudos given to a space is always published in that space.";
 
   private static final int     DEFAULT_LIST_LIMIT  = 10;
 
@@ -75,12 +81,21 @@ public class KudosMcpTool implements McpToolPlugin {
 
   private final SpaceService   spaceService;
 
+  private final KudosSpaceResolver spaceResolver;
+
   private final IdentityManager identityManager;
 
   private final ActivityManager activityManager;
 
   private final PermanentLinkService permanentLinkService;
 
+  /**
+   * @param kudosService sends and lists the kudos
+   * @param spaceService reads the spaces
+   * @param identityManager reads the people and the spaces that receive a kudos
+   * @param activityManager reads the posts
+   * @param permanentLinkService builds the link to a kudos
+   */
   public KudosMcpTool(KudosService kudosService,
                       SpaceService spaceService,
                       IdentityManager identityManager,
@@ -88,6 +103,7 @@ public class KudosMcpTool implements McpToolPlugin {
                       PermanentLinkService permanentLinkService) {
     this.kudosService = kudosService;
     this.spaceService = spaceService;
+    this.spaceResolver = new KudosSpaceResolver(spaceService);
     this.identityManager = identityManager;
     this.activityManager = activityManager;
     this.permanentLinkService = permanentLinkService;
@@ -100,6 +116,16 @@ public class KudosMcpTool implements McpToolPlugin {
    * IllegalAccessException, so the compiler cannot see the one it raises when
    * the target space disappears between its resolution here and the write. It
    * still propagates at runtime and still maps to a 404.
+   *
+   * @param receiverType {@code user} or {@code space}
+   * @param receiverId the username, or the space as
+   *          {@link KudosSpaceResolver} finds it, its id at best
+   * @param message the appreciation message
+   * @param spacePrettyName the space to publish the kudos in, found the same
+   *          way, blank for the receiver's own stream
+   * @return the kudos sent
+   * @throws IllegalAccessException never thrown as such: a refusal of the
+   *           service is mapped to an {@link IllegalStateException}
    */
   public KudosResultModel sendKudos(String receiverType,
                                     String receiverId,
@@ -110,7 +136,7 @@ public class KudosMcpTool implements McpToolPlugin {
     }
     if (StringUtils.isBlank(receiverId)) {
       throw new IllegalArgumentException("receiver_id is required. For a user pass the username (resolve it with"
-          + " get_user_by_username); for a space pass its pretty name (resolve it with get_my_spaces).");
+          + " get_user_by_username); for a space pass its space_id (find it with search_spaces or get_my_spaces).");
     }
     String type = StringUtils.trimToEmpty(receiverType).toLowerCase();
     String currentUser = getCurrentUserName();
@@ -136,25 +162,23 @@ public class KudosMcpTool implements McpToolPlugin {
       if (StringUtils.isNotBlank(spacePrettyName)) {
         // The kudos stays addressed to the user, but its activity is published
         // in the requested space's stream instead of the receiver's own stream
-        targetSpace = requireSpace(spacePrettyName);
+        targetSpace = spaceResolver.resolve(spacePrettyName, currentUser);
         kudos.setSpacePrettyName(targetSpace.getPrettyName());
       }
     } else if (SPACE_RECEIVER_TYPE.equals(type)) {
-      Space space = requireSpace(receiverId);
+      Space space = spaceResolver.resolve(receiverId, currentUser);
       targetSpace = space;
       if (StringUtils.isNotBlank(spacePrettyName)
-          && !StringUtils.equals(space.getId(), requireSpace(spacePrettyName).getId())) {
-        throw new IllegalArgumentException("space_pretty_name must be the receiving space itself when receiver_type is"
-            + " 'space'. A kudos given to a space is always published in that space.");
+          && !KudosSpaceResolver.isSame(space, spaceResolver.resolve(spacePrettyName, currentUser))) {
+        throw new IllegalArgumentException(MSG_OTHER_SPACE);
       }
       Identity spaceIdentity = identityManager.getOrCreateIdentity(SpaceIdentityProvider.NAME, space.getPrettyName());
       kudos.setReceiverType(SPACE_RECEIVER_TYPE);
       // The receiver is the numeric id of the space, as the UI passes it, so
       // that it cannot be mistaken for another space when a pretty name is made
       // of digits only. The space pretty name below keeps the UI's form too:
-      // KudosService resolves it with Utils.getSpace, id first, so a
-      // digits-only pretty name equal to another space's id still resolves to
-      // that other space there.
+      // KudosService resolves it with Utils.getSpace, id first, so the resolver
+      // refused a digits-only pretty name equal to another space's id.
       kudos.setReceiverId(space.getId());
       kudos.setSpacePrettyName(space.getPrettyName());
       kudos.setEntityType(KudosEntityType.SPACE_PROFILE.name());
@@ -464,29 +488,6 @@ public class KudosMcpTool implements McpToolPlugin {
       return new IllegalStateException("That space cannot receive this kudos. Check the space with get_my_spaces.");
     }
     return new IllegalStateException("Your kudos could not be sent: " + msg);
-  }
-
-  private Space requireSpace(String id) {
-    Space space = resolveSpace(StringUtils.trimToEmpty(id));
-    if (space == null) {
-      throw new IllegalArgumentException("No space found matching '" + id
-          + "'. Resolve the space pretty name with get_my_spaces before sending a kudos.");
-    }
-    return space;
-  }
-
-  private Space resolveSpace(String id) {
-    Space space = spaceService.getSpaceByPrettyName(id);
-    if (space == null && StringUtils.isNumeric(id)) {
-      space = spaceService.getSpaceById(id);
-    }
-    if (space == null) {
-      space = spaceService.getSpaceByGroupId(id);
-    }
-    if (space == null) {
-      space = spaceService.getSpaceByGroupId("/spaces/" + id);
-    }
-    return space;
   }
 
   private long currentUserIdentityId() {
